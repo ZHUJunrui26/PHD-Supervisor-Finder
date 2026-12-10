@@ -10,5 +10,60 @@
   <p><label for="research">What would you like to research?</label></p>
 <textarea id="research" rows="6" cols="55"
   placeholder="Describe your research idea or paste part of your proposal."></textarea>
+    <p><button id="find" type="button">Find supervisors</button></p>
+  <p id="message" role="status"></p>
+  <ul id="results"></ul>
+
+  <script>
+    const faculty = [
+      {
+        name: "Kevin Au (CUHK)",
+        terms: ["family business", "succession", "家族企业", "接班", "传承"],
+        reason: "Researches family business and entrepreneurship across generations.",
+        profile: "https://entrepreneurship.bschool.cuhk.edu.hk/mentor/prof-kevin-au/"
+      },
+      {
+        name: "Xi Li (HKU)",
+        terms: ["digital platform", "algorithm", "online market", "数字平台", "算法", "推荐系统"],
+        reason: "Studies recommendation systems, algorithmic pricing, and online markets.",
+        profile: "https://www.hkubs.hku.hk/people/xi-li/"
+      },
+      {
+        name: "Yanfeng Zheng (HKUST)",
+        terms: ["innovation", "venture capital", "startup", "创新", "创投", "创业"],
+        reason: "Studies technology innovation, entrepreneurship, and venture capital.",
+        profile: "https://researchportal.hkust.edu.hk/en/persons/yanfeng-zheng/"
+      }
+    ];
+
+    document.getElementById("find").addEventListener("click", () => {
+      const query = document.getElementById("research").value.trim().toLowerCase();
+      const message = document.getElementById("message");
+      const results = document.getElementById("results");
+      results.replaceChildren();
+
+      if (!query) {
+        message.textContent = "Please enter a research topic first.";
+        return;
+      }
+
+      const matches = faculty.filter(person =>
+        person.terms.some(term => query.includes(term))
+      );
+
+      message.textContent = matches.length
+        ? "Potential supervisors"
+        : "No matches in the current directory. Try a more specific topic.";
+
+      for (const person of matches) {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = person.profile;
+        link.textContent = person.name;
+        item.append(link, " — " + person.reason);
+        results.append(item);
+      }
+    });
+  </script>
 </body>
 </html>
