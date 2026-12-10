@@ -35,11 +35,28 @@
         profile: "https://researchportal.hkust.edu.hk/en/persons/yanfeng-zheng/"
       }
     ];
+    const button = document.getElementById("find");
+    const message = document.getElementById("message");
+    const results = document.getElementById("results");
+    let model;
+    let profiles;
 
-    document.getElementById("find").addEventListener("click", () => {
-      const query = document.getElementById("research").value.trim().toLowerCase();
-      const message = document.getElementById("message");
-      const results = document.getElementById("results");
+    async function loadModel() {
+      const { pipeline, env } = await import(
+        "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0"
+      );
+      env.allowLocalModels = false;
+      env.backends.onnx.wasm.numThreads = 1;
+
+      return pipeline(
+        "feature-extraction",
+        "Xenova/paraphrase-multilingual-MiniLM-L12-v2",
+        { dtype: "q8", device: "wasm" }
+      );
+    }
+
+    button.addEventListener("click", async () => {
+      const query = document.getElementById("research").value.trim();
       results.replaceChildren();
 
       if (!query) {
@@ -47,21 +64,58 @@
         return;
       }
 
-      const matches = faculty.filter(person =>
-        person.terms.some(term => query.includes(term))
-      );
+      button.disabled = true;
+      message.textContent = model
+        ? "Comparing research topics…"
+        : "Loading the model. The first search may take a while.";
 
-      message.textContent = matches.length
-        ? "Potential supervisors"
-        : "No matches in the current directory. Try a more specific topic.";
+      try {
+        model ??= await loadModel();
+        const options = { pooling: "mean", normalize: true };
+        profiles ??= await Promise.all(
+          faculty.map(person => model(
+            person.reason + " " + person.terms.join(", "),
+            options
+          ))
+        );
 
-      for (const person of matches) {
-        const item = document.createElement("li");
-        const link = document.createElement("a");
-        link.href = person.profile;
-        link.textContent = person.name;
-        item.append(link, " — " + person.reason);
-        results.append(item);
+        message.textContent = "Comparing research topics…";
+        const passages = query.match(/[\s\S]{1,400}/gu);
+        const scores = faculty.map(() => -Infinity);
+
+        for (const passage of passages) {
+          const { data } = await model(passage, options);
+          profiles.forEach((profile, index) => {
+            const score = profile.data.reduce(
+              (sum, value, i) => sum + value * data[i], 0
+            );
+            scores[index] = Math.max(scores[index], score);
+          });
+        }
+
+        const matches = faculty
+          .map((person, index) => ({ person, score: scores[index] }))
+          .filter(match => match.score >= 0.35)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        message.textContent = matches.length
+          ? "Potential supervisors by research fit"
+          : "No close match in the current directory. Try a more specific topic.";
+
+        for (const { person } of matches) {
+          const item = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = person.profile;
+          link.textContent = person.name;
+          item.append(link, " — " + person.reason);
+          results.append(item);
+        }
+      } catch (error) {
+        message.textContent = "The matching model could not run. Please try again.";
+        console.error(error);
+      } finally {
+        button.disabled = false;
       }
     });
   </script>
